@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>低空智联枢纽 - 武汉eVTOL运营指挥终端</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <style>
+        /* ================= 全局科幻风格与变量 ================= */
+        :root {
+            --cyan: #00f3ff;
+            --cyan-dark: rgba(0, 243, 255, 0.2);
+            --blue: #0055ff;
+            --dark-bg: #030a14;
+            --card-bg: rgba(7, 18, 36, 0.7);
+            --border-color: rgba(0, 243, 255, 0.3);
+            --text-main: #E0E6ED;
+            --text-muted: #86909C;
+            --neon-shadow: 0 0 12px rgba(0, 243, 255, 0.6);
+            --neon-blue-shadow: 0 0 15px rgba(0, 85, 255, 0.5);
+            --warning: #ffc107; 
+            --danger: #ff2a55;  
+            --success: #00ff9d;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Din', "Consolas", "Microsoft YaHei", sans-serif; }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(0,0,0,0.3); }
+        ::-webkit-scrollbar-thumb { background: rgba(0, 243, 255, 0.3); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--cyan); }
+
+        body {
+            background-color: var(--dark-bg);
+            background-image: 
+                radial-gradient(circle at 50% 0%, rgba(0, 85, 255, 0.15) 0%, transparent 60%),
+                linear-gradient(0deg, rgba(0, 243, 255, 0.04) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 243, 255, 0.04) 1px, transparent 1px);
+            background-size: 100% 100%, 40px 40px, 40px 40px;
+            color: var(--text-main);
+            padding: 20px;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        /* 1. 全局 CRT 扫描线特效 (Scanlines) */
+        body::after {
+            content: " ";
+            display: block;
+            position: absolute;
+            top: 0; left: 0; bottom: 0; right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%);
+            background-size: 100% 4px;
+            z-index: 9999;
+            pointer-events: none;
+            opacity: 0.6;
+        }
+
+        h1, h2, h3 { 
+            color: var(--cyan); margin-bottom: 15px; text-transform: uppercase; 
+            letter-spacing: 2px; display: flex; align-items: center; font-size: 16px;
+            text-shadow: 0 0 5px var(--cyan-dark);
+        }
+
+        /* 2. 卡片边框呼吸与动态四角游标 */
+        .card {
+            background: var(--card-bg); 
+            backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--border-color); border-radius: 6px; padding: 18px; 
+            position: relative; 
+            box-shadow: inset 0 0 20px rgba(0, 85, 255, 0.05), 0 5px 15px rgba(0,0,0,0.6); 
+            transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+        .card:hover { 
+            box-shadow: inset 0 0 30px var(--cyan-dark), 0 5px 20px rgba(0,0,0,0.8); 
+            border-color: rgba(0, 243, 255, 0.8); 
+        }
+        .card::before, .card::after {
+            content: ''; position: absolute; width: 15px; height: 15px; border: 2px solid var(--cyan); transition: all 0.3s; opacity: 0.7;
+        }
+        .card::before { top: -1px; left: -1px; border-right: none; border-bottom: none; }
+        .card::after { bottom: -1px; right: -1px; border-left: none; border-top: none; }
+        .card:hover::before, .card:hover::after { width: 25px; height: 25px; opacity: 1; box-shadow: var(--neon-shadow); }
+
+        /* 通用按钮样式及过渡特效 */
+        .btn {
+            background: rgba(0, 85, 255, 0.15); color: var(--cyan); border: 1px solid var(--border-color);
+            border-radius: 4px; padding: 10px 15px; text-align: center; font-weight: 600; cursor: pointer;
+            margin: 8px 0; transition: all 0.3s; position: relative; font-size: 13px; text-shadow: 0 0 5px rgba(0, 243, 255, 0.5);
+            overflow: hidden;
+        }
+        .btn::before {
+            content: ''; position: absolute; top: 0; left: -100%; width: 50%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+            transform: skewX(-20deg); transition: 0.5s;
+        }
+        .btn:hover::before { left: 150%; }
+        .btn:hover { background: rgba(0, 243, 255, 0.25); border-color: var(--cyan); color: #fff; box-shadow: var(--neon-shadow); transform: translateY(-1px);}
+        .btn-primary { background: linear-gradient(90deg, rgba(0,85,255,0.8), rgba(0,204,255,0.8)); border-color: var(--cyan); color: #fff; text-shadow: none;}
+
+        .btn-gradient {
+            background: linear-gradient(135deg, #0055ff, #00c3ff); color: #fff; padding: 15px; border-radius: 4px;
+            text-align: center; cursor: pointer; font-weight: bold; font-size: 16px; transition: all 0.3s;
+            border: 1px solid rgba(255,255,255,0.2); margin-bottom: 15px; letter-spacing: 1px; text-shadow: 0 1px 3px rgba(0,0,0,0.5);
+        }
+        .btn-gradient:hover { box-shadow: var(--neon-shadow); transform: scale(1.02); }
+
+        .btn-outline {
+            background: rgba(0, 20, 50, 0.5); color: var(--cyan); border: 1px solid #0055ff;
+            padding: 12px; border-radius: 4px; text-align: center; cursor: pointer; margin-bottom: 12px;
+            font-size: 14px; transition: all 0.3s; font-weight: bold;
+        }
+        .btn-outline:hover { background: rgba(0, 85, 255, 0.3); border-color: var(--cyan); color: #fff; box-shadow: var(--neon-shadow);}
+
+        /* 状态与表格 */
+        table { width: 100%; border-collapse: separate; border-spacing: 0 4px; margin: 0; }
+        th, td { padding: 10px 6px; text-align: center; font-size: 13px; border-bottom: 1px solid rgba(0, 243, 255, 0.05); }
+        th { color: var(--cyan); background: rgba(0, 243, 255, 0.1); font-weight: bold; border-radius: 2px; }
+        tr td { background: rgba(0, 85, 255, 0.05); transition: 0.2s; }
+        tr:hover td { background: rgba(0, 243, 255, 0.15); cursor: crosshair; }
+
+        .status-normal { color: var(--success); text-shadow: 0 0 8px rgba(0,255,157,0.5); font-weight: bold;}
+        .status-warning { color: var(--warning); text-shadow: 0 0 8px rgba(255,215,0,0.5); font-weight: bold;}
+        .status-danger { color: var(--danger); text-shadow: 0 0 8px rgba(255,42,85,0.5); font-weight: bold; animation: blink 1s infinite;}
+        .status-info { color: var(--cyan); text-shadow: var(--neon-shadow); font-weight: bold;}
+        @keyframes blink { 50% { opacity: 0.6; } }
+
+        /* 顶部数据看板 */
+        .header { flex-shrink: 0; margin-bottom: 20px; position: relative; }
+        .header-title { font-size: 36px; color: #fff; text-shadow: 0 0 15px var(--cyan), 0 0 30px var(--blue); margin-bottom: 5px; text-align: center; font-weight: bold; letter-spacing: 4px;}
+        .header-subtitle { color: var(--cyan); letter-spacing: 8px; font-size: 12px; margin-bottom: 20px; text-transform: uppercase; text-align: center; opacity: 0.8;}
+        
+        /* 3. 实时系统时钟 */
+        .sys-clock { position: absolute; top: 0; right: 10px; font-size: 18px; color: var(--cyan); text-shadow: var(--neon-shadow); font-family: 'Consolas', monospace; font-weight: bold;}
+
+        .header-capsules { display:flex; justify-content:center; gap: 30px; margin-bottom: 20px; }
+        .capsule { background: linear-gradient(90deg, rgba(0,40,100,0.8), rgba(0,20,50,0.8)); padding: 8px 25px; border-radius: 30px; border: 1px solid var(--border-color); font-size: 15px; color:#fff; box-shadow: inset 0 0 10px rgba(0,243,255,0.2);}
+        .capsule b { color: var(--cyan); text-shadow: var(--neon-shadow); font-size: 18px; margin-left: 8px; }
+
+        .header-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+        .header-metric-card { background: rgba(5, 15, 35, 0.8); border: 1px solid rgba(0, 85, 255, 0.4); border-radius: 6px; padding: 20px; text-align: center; box-shadow: inset 0 0 20px rgba(0,0,0,0.5); position: relative; overflow: hidden;}
+        .header-metric-card::before { content:''; position:absolute; top:0; left:0; width:100%; height:2px; background: linear-gradient(90deg, transparent, var(--cyan), transparent); }
+        .header-metric-card .label { font-size: 14px; color: var(--text-muted); margin-bottom: 12px; }
+        .header-metric-card .value { font-size: 32px; color: var(--cyan); font-weight: bold; text-shadow: var(--neon-shadow); font-family: 'Din', monospace;}
+
+        /* 主体弹性布局 */
+        .main-content { display: flex; flex: 1; gap: 20px; overflow: hidden; }
+        .side-col { width: 340px; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; padding-right: 5px; }
+        .center-col { flex: 1; display: flex; flex-direction: column; height: 100%; }
+
+        .metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .metric-card { background: rgba(0, 85, 255, 0.08); border: 1px solid var(--cyan-dark); border-radius: 4px; padding: 15px; text-align: center; transition: 0.3s;}
+        .metric-card:hover { background: rgba(0, 243, 255, 0.1); border-color: var(--cyan); }
+        .metric-value { font-size: 20px; color: #fff; font-weight: bold; margin-top: 8px; text-shadow: 0 0 5px var(--blue);}
+
+        .alert-item { border-left: 4px solid; padding: 12px 15px; margin: 10px 0; background: linear-gradient(90deg, rgba(255,42,85,0.1), transparent); display: flex; justify-content: space-between; font-size: 13px; border-radius: 0 4px 4px 0;}
+        .alert-danger { border-color: var(--danger); } 
+        .alert-warning { border-color: var(--warning); background: linear-gradient(90deg, rgba(255,193,7,0.1), transparent); }
+        
+        .progress-bar { width: 100%; background-color: rgba(0, 0, 0, 0.6); border: 1px solid rgba(0, 243, 255, 0.2); border-radius: 4px; height: 12px; margin: 8px 0; overflow: hidden;}
+        .progress-fill { height: 100%; background: linear-gradient(45deg, var(--blue) 25%, var(--cyan) 25%, var(--cyan) 50%, var(--blue) 50%, var(--blue) 75%, var(--cyan) 75%, var(--cyan) 100%); background-size: 20px 20px; animation: moveStripes 2s linear infinite; box-shadow: 0 0 10px var(--cyan);}
+        @keyframes moveStripes { 0% { background-position: 0 0; } 100% { background-position: 20px 0; } }
+
+        /* 4. 雷达地图区域 UI 优化 */
+        .map-container { 
+            position: relative; flex: 1; background: #01060e; border-radius: 8px; overflow: hidden; 
+            border: 1px solid var(--border-color); box-shadow: inset 0 0 100px rgba(0, 85, 255, 0.15); 
+            min-height: 400px; display: flex; align-items: center; justify-content: center;
+        }
+        .radar-grid {
+            position: absolute; width: 800px; height: 800px; border-radius: 50%;
+            border: 2px solid rgba(0, 243, 255, 0.2);
+            background: 
+                repeating-radial-gradient(circle, transparent, transparent 48px, rgba(0, 243, 255, 0.15) 50px),
+                linear-gradient(90deg, transparent 49.8%, rgba(0, 243, 255, 0.4) 50%, transparent 50.2%),
+                linear-gradient(0deg, transparent 49.8%, rgba(0, 243, 255, 0.4) 50%, transparent 50.2%);
+            box-shadow: 0 0 50px rgba(0, 243, 255, 0.1);
+        }
+        .radar-sweep {
+            position: absolute; width: 800px; height: 800px; border-radius: 50%;
+            background: conic-gradient(from 0deg, transparent 60%, rgba(0, 243, 255, 0.1) 80%, rgba(0, 243, 255, 0.6) 100%);
+            animation: radarSpin 4s linear infinite;
+        }
+        @keyframes radarSpin { 100% { transform: rotate(360deg); } }
+
+        .route-line { 
+            position: absolute; height: 2px; z-index: 3; transform-origin: left center; 
+            background: rgba(0, 243, 255, 0.2); border-top: 2px dashed var(--cyan);
+            box-shadow: 0 0 8px var(--cyan);
+        }
+        .flight-dot {
+            position: absolute; top: -5px; left: 0; width: 12px; height: 12px;
+            background: #fff; border-radius: 50%; box-shadow: 0 0 10px #fff, 0 0 20px var(--cyan);
+            animation: fly 4s infinite linear;
+        }
+        @keyframes fly { 0% { left: 0; opacity: 0; transform: scale(0.5); } 10% { opacity: 1; transform: scale(1); } 90% { opacity: 1; transform: scale(1); } 100% { left: 100%; opacity: 0; transform: scale(0.5); } }
+        
+        .location-marker { 
+            position: absolute; width: 18px; height: 18px; background: var(--warning); border-radius: 50%;
+            transform: translate(-50%, -50%); z-index: 10; box-shadow: 0 0 20px var(--warning); 
+        }
+        .location-marker::after, .location-marker::before {
+            content: ''; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            border-radius: 50%; border: 2px solid var(--warning);
+        }
+        .location-marker::after { width: 40px; height: 40px; animation: pulseMarker 2s ease-out infinite; }
+        .location-marker::before { width: 60px; height: 60px; animation: pulseMarker 2s ease-out infinite 0.5s; opacity: 0.5;}
+        @keyframes pulseMarker { 0% { width: 18px; height: 18px; opacity: 1; } 100% { width: 80px; height: 80px; opacity: 0; } }
+
+        .map-hub-label {
+            position: absolute; background: rgba(2, 12, 25, 0.9); border: 1px solid var(--border-color);
+            color: var(--cyan); padding: 10px 18px; font-size: 14px; font-weight: bold; border-radius: 4px;
+            cursor: pointer; transition: 0.3s; z-index: 15; box-shadow: 0 4px 15px rgba(0,0,0,0.8);
+            display: flex; align-items: center; letter-spacing: 1px; backdrop-filter: blur(8px);
+            clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+        }
+        .map-hub-label:hover {
+            background: rgba(0, 85, 255, 0.8); border-color: #fff; color: #fff;
+            box-shadow: 0 0 25px rgba(0, 243, 255, 0.8); transform: translateY(-3px) scale(1.05); z-index: 20;
+        }
+
+        /* 5. 模态框平滑毛玻璃渐显动画 */
+        .modal { display: none; position: fixed; z-index: 20000; inset: 0; background-color: rgba(1, 6, 14, 0.85); backdrop-filter: blur(10px); overflow-y:auto; align-items: center; justify-content: center;}
+        .modal-content { background: rgba(8, 18, 36, 0.95); padding: 30px; border: 1px solid var(--cyan); border-radius: 8px; width: 85%; max-width: 1000px; box-shadow: 0 0 60px rgba(0, 243, 255, 0.15); position: relative; animation: modalFadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1); margin: auto;}
+        @keyframes modalFadeIn { from { opacity: 0; transform: scale(0.9) translateY(20px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+        
+        .close-btn { color: var(--cyan); position: absolute; top: 15px; right: 25px; font-size: 32px; cursor: pointer; transition: 0.3s; z-index: 100; opacity: 0.7;}
+        .close-btn:hover { color: #fff; transform: rotate(90deg) scale(1.2); text-shadow: var(--neon-shadow); opacity: 1;}
+
+        .tool-layout { display: flex; gap: 25px; margin-top: 15px; height: 500px;}
+        .tool-sidebar { flex: 0 0 300px; display: flex; flex-direction: column; border-right: 1px solid var(--cyan-dark); padding-right: 20px; background: rgba(0,0,0,0.3); padding: 20px; border-radius: 6px;}
+        .tool-display { flex: 1; border: 1px solid var(--cyan-dark); background-color: #02060d; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 6px; box-shadow: inset 0 0 30px rgba(0,0,0,0.8);}
+        
+        .input-group { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px;}
+        .input-group label { color: #fff; font-size: 14px; letter-spacing: 1px;}
+        .input-box { display: flex; align-items: center; background: rgba(255,255,255,0.05); padding: 4px 8px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.1);}
+        .input-box input { background: transparent; border: none; color: var(--cyan); font-size: 16px; font-weight: bold; text-align: center; width: 60px; outline: none; margin-right: 8px;}
+        .input-box span { color: var(--text-muted); font-size: 13px; }
+        .sidebar-title { font-size: 16px; color: #fff; margin-bottom: 25px; font-weight: bold; border-left: 4px solid var(--blue); padding-left: 10px; text-shadow: 0 0 5px var(--blue);}
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="sys-clock" id="sys-clock">00:00:00</div>
+        <div class="header-title">◆低空智联枢纽 · 武汉◆</div>
+        <div class="header-subtitle">Wuhan eVTOL Vertical Takeoff and Landing Operations Platform</div>
+        
+        <div class="header-capsules">
+            <div class="capsule">当天飞行总数: <b id="top-total">31522</b></div>
+            <div class="capsule">当天执飞总数: <b id="top-active">940</b></div>
+        </div>
+
+        <div class="header-metrics">
+            <div class="header-metric-card">
+                <div class="label">当日总起降架次</div>
+                <div class="value" id="card-total">31,522</div>
+            </div>
+            <div class="header-metric-card">
+                <div class="label">当日执飞航班数</div>
+                <div class="value" id="card-active">940</div>
+            </div>
+            <div class="header-metric-card">
+                <div class="label">武汉运营起降场</div>
+                <div class="value">80</div>
+            </div>
+            <div class="header-metric-card">
+                <div class="label">当日航班准点率</div>
+                <div class="value status-normal" id="card-ontime" style="text-shadow: 0 0 10px rgba(0,255,157,0.5);">98.2%</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div class="side-col">
+            <div class="card" style="border-color: var(--cyan); box-shadow: 0 0 15px rgba(0,243,255,0.2) inset;">
+                <h3>▸ UAM 规划与仿真引擎</h3>
+                <div class="btn" onclick="openToolModal('modal-demand')">📊 1. 需求数据分析模块</div>
+                <div class="btn" onclick="openToolModal('modal-potential-vertiport')">🚁 2. 潜在垂直起降场模块</div>
+                <div class="btn" onclick="openToolModal('modal-siting')">📍 3. 垂直起降场分选址模块</div>
+                <div class="btn" onclick="openToolModal('modal-capacity')">🏗️ 4. 动态定容预测模块</div>
+                <div class="btn" onclick="openToolModal('modal-route')">🗺️ 5. 航迹网络规划模块</div>
+            </div>
+
+            <div class="card">
+                <h3>▸ 飞行实况</h3>
+                <table id="flight-table">
+                    <tr><th>时间</th><th>航班号</th><th>起降场</th><th>状态</th></tr>
+                    <tr><td>12:12</td><td>EV-1886</td><td>光谷站</td><td class="status-normal">已降落</td></tr>
+                    <tr><td>12:15</td><td>EV-2230</td><td>武昌站</td><td class="status-info">飞行中</td></tr>
+                    <tr><td>12:18</td><td>EV-1540</td><td>汉口站</td><td class="status-warning">待起飞</td></tr>
+                    <tr><td>12:20</td><td>EV-1760</td><td>汉阳站</td><td class="status-danger">延误</td></tr>
+                </table>
+            </div>
+
+            <div class="card">
+                <h3>▸ 航线执行监控</h3>
+                <div class="btn" style="text-align: left;">[正在执行] 光谷-武昌通勤线 <span style="float:right; color:var(--text-muted)">15km</span></div>
+                <div class="btn" style="text-align: left;">[等待发车] 汉口-天河机场快线 <span style="float:right; color:var(--text-muted)">22km</span></div>
+                <div class="btn" style="text-align: left;">[航线畅通] 汉阳-光谷通勤线 <span style="float:right; color:var(--text-muted)">28km</span></div>
+                <div class="btn" style="text-align: left; border-color: var(--danger); color: var(--danger); box-shadow: 0 0 10px rgba(255,42,85,0.3);">
+                    [高优调度] 应急救援航线 <span style="float:right; color:var(--danger)">12km</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="center-col">
+            <div class="card" style="padding: 10px; display: flex; flex-direction: column; height: 100%;">
+                <h3 style="padding: 10px 15px; border-bottom: 1px solid var(--border-color); margin-bottom: 0;">▸ 实时空域拓扑雷达监控</h3>
+                <div class="map-container">
+                    <div class="radar-grid"></div>
+                    <div class="radar-sweep"></div>
+
+                    <div style="position:absolute; top:4%; left:50%; transform:translateX(-50%); z-index:100; color:var(--cyan); font-size:12px; letter-spacing: 3px; background: rgba(0, 243, 255, 0.1); padding: 6px 20px; border-radius: 20px; border: 1px solid var(--cyan); backdrop-filter: blur(5px); box-shadow: var(--neon-shadow);">SCANNING AIRSPACE SECTOR 7G...</div>
+                    
+                    <div class="map-hub-label" style="top: 20%; left: 15%;" onclick="openToolModal('siteModal')">光谷枢纽 Hub-A</div>
+                    <div class="location-marker" style="top: 25%; left: 18%;"></div>
+                    
+                    <div class="map-hub-label" style="top: 70%; left: 20%;" onclick="openToolModal('siteModal')">汉口枢纽 Hub-B</div>
+                    <div class="location-marker" style="top: 68%; left: 23%;"></div>
+                    
+                    <div class="map-hub-label" style="top: 30%; left: 70%;" onclick="openToolModal('siteModal')">武昌枢纽 Hub-C</div>
+                    <div class="location-marker" style="top: 35%; left: 73%;"></div>
+                    
+                    <div class="map-hub-label" style="top: 50%; left: 50%; transform:translate(-50%, -50%); border-color:var(--danger); color:var(--warning);" onclick="openToolModal('siteModal')">天河国际换乘中心 Core-01</div>
+                    <div class="location-marker" style="top: 50%; left: 50%; background: var(--danger); box-shadow: 0 0 25px var(--danger);"></div>
+
+                    <div class="route-line" style="top: 25%; left: 18%; width: 36%; transform: rotate(26deg);">
+                        <div class="flight-dot" style="animation-delay: 0s;"></div>
+                        <div class="flight-dot" style="animation-delay: 2s;"></div>
+                    </div> 
+                    
+                    <div class="route-line" style="top: 68%; left: 23%; width: 30%; transform: rotate(-23deg);">
+                        <div class="flight-dot" style="animation-delay: 1s;"></div>
+                    </div>
+                    
+                    <div class="route-line" style="top: 35%; left: 73%; width: 26%; transform: rotate(158deg);">
+                        <div class="flight-dot" style="animation-delay: 0.5s;"></div>
+                    </div> 
+                </div>
+            </div>
+        </div>
+
+        <div class="side-col">
+            <div class="card">
+                <h3>▸ 空域与基站监控</h3>
+                <div class="metrics-grid">
+                    <div class="metric-card"><div style="font-size:13px; color:var(--text-muted)">空域可用容量</div><div class="metric-value">70%</div></div>
+                    <div class="metric-card"><div style="font-size:13px; color:var(--text-muted)">可用飞行高度</div><div class="metric-value">300m</div></div>
+                    <div class="metric-card"><div style="font-size:13px; color:var(--text-muted)">无人机机场</div><div class="metric-value">80个</div></div>
+                    <div class="metric-card"><div style="font-size:13px; color:var(--text-muted)">5G-A基站</div><div class="metric-value">126个</div></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3>▸ 实时告警事件</h3>
+                <div class="alert-item alert-danger"><span>⚠ 计划航线偏离告警</span><span class="status-danger">80件</span></div>
+                <div class="alert-item alert-danger"><span>⚠ 空域入侵预警</span><span class="status-danger">60件</span></div>
+                <div class="alert-item alert-warning"><span>◬ 设备故障预警</span><span class="status-warning">30件</span></div>
+                <div class="alert-item alert-warning"><span>◬ 气象条件不佳</span><span class="status-warning">20件</span></div>
+            </div>
+
+            <div class="card">
+                <h3>▸ 基础设施监控</h3>
+                <div>
+                    <div style="display:flex; justify-content:space-between; font-size: 13px; margin-bottom: 5px;"><span>起降坪可用率</span><span class="status-normal">98%</span></div>
+                    <div class="progress-bar"><div class="progress-fill" style="width: 98%;"></div></div>
+                </div>
+                <div style="margin-top: 20px;">
+                    <div style="display:flex; justify-content:space-between; font-size: 13px; margin-bottom: 5px;"><span>机库容量利用率</span><span class="status-warning">82%</span></div>
+                    <div class="progress-bar"><div class="progress-fill" style="width: 82%; background: linear-gradient(45deg, var(--warning) 25%, #ffb800 25%, #ffb800 50%, var(--warning) 50%, var(--warning) 75%, #ffb800 75%, #ffb800 100%); box-shadow: 0 0 10px var(--warning);"></div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="siteModal" class="modal">
+        <div class="modal-content" style="max-width: 800px;">
+            <span class="close-btn" onclick="closeAllModals()">&times;</span>
+            <div style="text-align: center; margin-bottom: 30px; border-bottom: 1px solid var(--border-color); padding-bottom: 15px;">
+                <h2 style="margin-bottom: 0; display: inline-block; text-shadow: var(--neon-shadow); font-size: 24px;">◆ 枢纽终端数据监控中心 ◆</h2>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                <div class="card" style="box-shadow: none; background: rgba(0,0,0,0.5);">
+                    <h3 style="font-size: 16px;">▸ 基础硬件信息</h3>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                        <div class="metric-card" style="padding:15px;"><div style="font-size:12px; color:var(--text-muted)">当前状态</div><div class="metric-value status-normal" style="font-size:16px;">系统在线</div></div>
+                        <div class="metric-card" style="padding:15px;"><div style="font-size:12px; color:var(--text-muted)">全天吞吐量</div><div class="metric-value" style="font-size:16px;">845 架次</div></div>
+                    </div>
+                </div>
+                <div class="card" style="box-shadow: none; background: rgba(0,0,0,0.5); height: 100%;">
+                    <h3 style="font-size: 16px;">▸ 进出港调度列阵</h3>
+                    <table>
+                        <tr><th>航班</th><th>航线</th><th>状态</th></tr>
+                        <tr><td style="color:var(--cyan)">EV-1886</td><td>→ 武昌枢纽</td><td class="status-normal">已登机</td></tr>
+                        <tr><td style="color:var(--cyan)">EV-2230</td><td>→ 天河机场</td><td class="status-warning">航前自检</td></tr>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-demand" class="modal">
+        <div class="modal-content">
+            <span class="close-btn" onclick="closeAllModals()">&times;</span>
+            <div class="tool-layout">
+                <div class="tool-sidebar">
+                    <div class="sidebar-title">eVTOL性能数据</div>
+                    <div class="input-group"><label>巡航速度</label><div class="input-box"><input type="number" value="75" id="val-speed"><span>英里/小时</span></div></div>
+                    <div class="input-group"><label>起飞时间</label><div class="input-box"><input type="number" step="0.001" value="0.016"><span>小时</span></div></div>
+                    <div class="input-group"><label>降落时间</label><div class="input-box"><input type="number" step="0.001" value="0.021"><span>小时</span></div></div>
+                    <div class="input-group"><label>航 程</label><div class="input-box"><input type="number" value="50" id="val-range"><span>英里</span></div></div>
+                    <div class="sidebar-title" style="margin-top: 25px;">交通轨迹数据导入</div>
+                    <div class="btn">解析 OD 轨迹数据</div>
+                    <div style="flex:1"></div>
+                    <div class="btn btn-primary" id="btn-demand" style="padding: 15px; font-size: 16px;">筛选需求数据</div>
+                </div>
+                <div class="tool-display" style="background: url('https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1000&q=80') center / cover no-repeat;">
+                    <div style="position:absolute; inset:0; background: rgba(3, 11, 23, 0.4);"></div>
+                    <div style="position:absolute; bottom:15px; right:15px; color:#fff; font-size:12px; background:rgba(0, 243, 255, 0.15); border: 1px solid var(--cyan); padding:5px 10px; border-radius: 4px; backdrop-filter: blur(4px); z-index: 2;">eVTOL 载具动力学仿真预览</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-potential-vertiport" class="modal">
+        <div class="modal-content" style="padding: 0; display: flex; flex-direction: row; background: #0b1528; border: 1px solid var(--cyan); border-radius: 8px; overflow: hidden; max-width: 1000px; height: 550px;">
+            <span class="close-btn" onclick="closeAllModals()" style="top: 10px; right: 15px;">&times;</span>
+            <div style="width: 280px; padding: 30px 20px; background: #07101f; border-right: 1px solid var(--cyan-dark); display: flex; flex-direction: column;">
+                <div class="sidebar-title" style="border-left: 3px solid #0055ff; padding-left: 10px; font-size: 16px; margin-bottom: 25px;">潜在垂直起降场选址</div>
+                <div class="btn-gradient" id="btn-import-vertiport">导入数据</div>
+                <div class="btn-gradient" id="btn-solve-vertiport">求解模型</div>
+                
+                <div class="sidebar-title" style="border-left: 3px solid #ffd700; padding-left: 10px; font-size: 16px; margin-top: 35px; margin-bottom: 25px;">高级分析子模块</div>
+                <div class="btn-outline">迭代约束算法</div>
+            </div>
+            <div style="flex: 1; position: relative; background: #050c18; overflow: hidden; display: flex;">
+                <div id="vertiport-default" style="width: 100%; height: 100%; background: url('https://images.unsplash.com/photo-1579820010410-c10411aaaa88?auto=format&fit=crop&w=1000&q=80') center/cover no-repeat; position: absolute; inset: 0;">
+                    <div style="position: absolute; inset: 0; background: rgba(2, 12, 30, 0.6);"></div> 
+                </div>
+                <div id="vertiport-import-view" style="display: none; width: 100%; height: 100%; background: #111; z-index: 2; padding: 20px; align-items: center; justify-content: center;">
+                    <img src="image_78e378.png" style="max-width: 100%; max-height: 100%; object-fit: contain;" alt="数据导入成功">
+                </div>
+                <div id="vertiport-solve-view" style="display: none; width: 100%; height: 100%; background: #111; flex-direction: row; padding: 10px; gap: 10px; z-index: 2; box-sizing: border-box;">
+                    <div style="flex: 2.2; border: 1px solid var(--cyan-dark); display: flex; align-items: center; justify-content: center; background: #000; padding: 5px;">
+                        <img src="image_78e37d.jpg" style="max-width: 100%; max-height: 100%; object-fit: contain;" alt="UAV搜索结果">
+                    </div>
+                    <div style="flex: 1; border: 1px solid var(--cyan-dark); overflow-y: auto; background: #000;">
+                        <img src="image_78e396.png" style="width: 100%; object-fit: contain;" alt="坐标点列表">
+                    </div>
+                </div>
+                <div style="position:absolute; bottom: 20px; right: 20px; color:var(--cyan); font-size:13px; background: rgba(0,0,0,0.5); border: 1px solid var(--cyan); padding: 6px 15px; border-radius: 4px; z-index: 10; letter-spacing: 1px; backdrop-filter: blur(2px);">
+                    垂直起降场智能选址拓扑
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-siting" class="modal">
+        <div class="modal-content">
+            <span class="close-btn" onclick="closeAllModals()">&times;</span>
+            <div class="tool-layout">
+                <div class="tool-sidebar">
+                    <div class="sidebar-title">垂直起降场分级选址</div>
+                    <div style="margin-top: 20px;">
+                        <div class="btn btn-primary" id="btn-import-siting" style="padding: 15px; font-size: 16px; margin-bottom: 20px;">枢纽候选集</div>
+                        <div class="btn btn-primary" id="btn-solve-siting" style="padding: 15px; font-size: 16px;">求解模型</div>
+                    </div>
+                    <div class="sidebar-title" style="margin-top: 40px; border-left-color: #ffd700;">高级分析子模块</div>
+                    <div class="btn">场站分级与覆盖范围</div>
+                </div>
+                <div class="tool-display" style="background: #050c18; position: relative;">
+                    <div id="siting-default" style="width: 100%; height: 100%; background: url('https://images.unsplash.com/photo-1508614589041-895b88991e3e?auto=format&fit=crop&w=1000&q=80') center / cover no-repeat; position: absolute; inset: 0;">
+                        <div style="position:absolute; inset:0; background: rgba(0, 85, 255, 0.2);"></div>
+                        <div style="position:absolute; bottom:15px; right:15px; color:#fff; font-size:12px; background:rgba(0, 243, 255, 0.15); border: 1px solid var(--cyan); padding:5px 10px; border-radius: 4px; backdrop-filter: blur(4px); z-index: 2;">垂直起降场智能选址拓扑</div>
+                    </div>
+                    <div id="siting-import-view" style="display: none; width: 100%; height: 100%; background: #111; z-index: 2; position: absolute; inset: 0;">
+                        <img src="分级选址数据.png" style="width: 100%; height: 100%; object-fit: contain;" alt="分级选址数据">
+                    </div>
+                    <div id="siting-solve-view" style="display: none; width: 100%; height: 100%; background: #111; z-index: 2; position: absolute; inset: 0; align-items: center; justify-content: center; padding: 10px; box-sizing: border-box;">
+                        <img src="分级选址图.jpg" style="max-width: 100%; max-height: 100%; object-fit: contain;" alt="分级选址图">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-capacity" class="modal">
+        <div class="modal-content">
+            <span class="close-btn" onclick="closeAllModals()">&times;</span>
+            <div class="tool-layout">
+                <div class="tool-sidebar">
+                    <div class="sidebar-title">动态定容参数设定</div>
+                    <div class="input-group"><label>单坪服务率</label><div class="input-box"><input type="number" value="12"><span>架次/h</span></div></div>
+                    <div class="input-group"><label>预测高峰时间</label><div class="input-box"><input type="number" step="0.5" value="2.5"><span>小时</span></div></div>
+                    <div class="sidebar-title" style="margin-top: 30px; border-left-color: #ffd700;">建设规模测算</div>
+                    <div class="btn">起降平台建设数量</div>
+                    <div class="btn">候机楼容量推演</div>
+                    <div style="flex:1"></div>
+                    <div class="btn btn-primary" id="btn-capacity" style="padding: 15px; font-size: 16px;">生成定容方案</div>
+                </div>
+                <div class="tool-display" style="background: rgba(5, 16, 36, 0.9); flex-direction: column; padding: 20px;">
+                    <div id="capacityChart" style="width: 100%; height: 85%;"></div>
+                    <p id="capacityStatusText" style="color:var(--text-muted); margin-top:10px; font-size:14px; text-align:center;">等待参数输入并执行推演...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-route" class="modal">
+        <div class="modal-content">
+            <span class="close-btn" onclick="closeAllModals()">&times;</span>
+            <div class="tool-layout">
+                <div class="tool-sidebar">
+                    <div class="sidebar-title">UAM路线网络优化</div>
+                    <div style="margin-top: 20px;">
+                        <div class="btn btn-primary" id="btn-import-route" style="padding: 15px; font-size: 16px; margin-bottom: 20px;">枢纽数据</div>
+                        <div class="btn btn-primary" id="btn-solve-route" style="padding: 15px; font-size: 16px;">求解模型</div>
+                    </div>
+                    <div class="sidebar-title" style="margin-top: 40px; border-left-color: #ffd700;">路径子模块</div>
+                    <div class="btn">禁飞区规避算法</div>
+                    <div class="btn">三维立体航迹寻优</div>
+                </div>
+                
+                <div class="tool-display" style="background: #050c18; position: relative;">
+                    <div id="route-default" style="width: 100%; height: 100%; background: url('https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?q=80&w=1000&auto=format&fit=crop') center/cover; position: absolute; inset: 0;">
+                        <div style="position:absolute; inset:0; background: rgba(0, 0, 0, 0.4);"></div>
+                        <svg style="position:absolute; width:100%; height:100%; pointer-events: none; z-index: 2;">
+                            <path d="M 50 300 Q 200 150 400 200 T 800 100" fill="none" stroke="#00f3ff" stroke-width="3" stroke-dasharray="10,5" style="filter:drop-shadow(0 0 5px #00f3ff)"/>
+                        </svg>
+                    </div>
+                    <div id="route-import-view" style="display: none; width: 100%; height: 100%; background: #111; z-index: 2; position: absolute; inset: 0;">
+                        <img src="航迹枢纽数据.png" style="width: 100%; height: 100%; object-fit: contain;" alt="航迹枢纽数据">
+                    </div>
+                    <div id="route-solve-view" style="display: none; width: 100%; height: 100%; background: #111; z-index: 2; position: absolute; inset: 0; align-items: center; justify-content: center; padding: 10px; box-sizing: border-box;">
+                        <img src="航迹图.jpg" style="max-width: 100%; max-height: 100%; object-fit: contain;" alt="航迹图">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ================= 全局工具函数 =================
+        const formatNumber = (num) => num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+        
+        // ================= 1. 实时系统时钟 =================
+        function updateClock() {
+            const now = new Date();
+            const timeString = now.toLocaleTimeString('en-US', { hour12: false });
+            document.getElementById('sys-clock').innerText = `SYS.T ${timeString}`;
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        // ================= 2. 弹窗控制逻辑 =================
+        function openToolModal(modalId) {
+            closeAllModals(); 
+            const modal = document.getElementById(modalId);
+            modal.style.display = "flex"; 
+            
+            // 视图重置逻辑封装
+            const resetViews = (prefix) => {
+                const elDefault = document.getElementById(`${prefix}-default`);
+                const elImport = document.getElementById(`${prefix}-import-view`);
+                const elSolve = document.getElementById(`${prefix}-solve-view`);
+                if(elDefault) elDefault.style.display = 'block';
+                if(elImport) elImport.style.display = 'none';
+                if(elSolve) elSolve.style.display = 'none';
+            };
+
+            if(modalId === 'modal-potential-vertiport') resetViews('vertiport');
+            if(modalId === 'modal-siting') resetViews('siting');
+            if(modalId === 'modal-route') resetViews('route');
+            
+            if (modalId === 'modal-capacity' && !window.capacityChartInstance) {
+                setTimeout(initECharts, 150); 
+            }
+        }
+
+        function closeAllModals() {
+            document.querySelectorAll('.modal').forEach(modal => modal.style.display = "none");
+        }
+
+        window.onclick = (e) => { if (e.target.classList.contains('modal')) e.target.style.display = "none"; };
+
+        // ================= 3. 数据模拟与表格动画 =================
+        function startDataSimulation() {
+            let currentTotal = parseInt(document.getElementById('top-total').innerText.replace(/,/g, ''));
+            
+            setInterval(() => {
+                currentTotal += Math.floor(Math.random() * 3) + 1;
+                document.getElementById('top-total').innerText = currentTotal;
+                document.getElementById('card-total').innerText = formatNumber(currentTotal);
+                
+                let activeCount = 900 + Math.floor(Math.random() * 80);
+                document.getElementById('top-active').innerText = activeCount;
+                document.getElementById('card-active').innerText = activeCount;
+                
+                let onTimeRate = (97.5 + Math.random() * 2).toFixed(1);
+                const onTimeEl = document.getElementById('card-ontime');
+                onTimeEl.innerText = onTimeRate + '%';
+                onTimeEl.className = onTimeRate < 98.2 ? 'value status-warning' : 'value status-normal';
+            }, 3000);
+
+            // 表格数据流转模拟
+            const table = document.getElementById('flight-table');
+            setInterval(() => {
+                const rows = table.querySelectorAll('tr:not(:first-child)');
+                if(rows.length > 0) {
+                    const randomRow = rows[Math.floor(Math.random() * rows.length)];
+                    const statusCell = randomRow.cells[3];
+                    const statuses = [
+                        { text: '已降落', class: 'status-normal' },
+                        { text: '飞行中', class: 'status-info' },
+                        { text: '待起飞', class: 'status-warning' },
+                        { text: '延误', class: 'status-danger' }
+                    ];
+                    const newStatus = statuses[Math.floor(Math.random() * statuses.length)];
+                    statusCell.innerHTML = `<span style="opacity:0">.</span>`; // 闪烁效果
+                    setTimeout(() => {
+                        statusCell.innerText = newStatus.text;
+                        statusCell.className = newStatus.class;
+                    }, 100);
+                }
+            }, 5000);
+        }
+
+        // ================= 4. 按钮交互逻辑封装 =================
+        function bindButtonEvents() {
+            const simulateProcess = (btn, processingText, callback) => {
+                if(!btn) return;
+                btn.addEventListener('click', function() {
+                    const oriText = this.innerText;
+                    this.innerText = processingText;
+                    this.style.opacity = '0.7';
+                    this.style.pointerEvents = 'none';
+                    
+                    setTimeout(() => {
+                        this.innerText = oriText;
+                        this.style.opacity = '1';
+                        this.style.pointerEvents = 'auto';
+                        callback();
+                    }, 1200 + Math.random() * 800); // 随机加载时间增加真实感
+                });
+            };
+
+            // 1. 需求分析
+            simulateProcess(document.getElementById('btn-demand'), '模型求解中...', () => {
+                const speed = document.getElementById('val-speed').value;
+                const range = document.getElementById('val-range').value;
+                alert(`算法运算完成！基于巡航速度 ${speed} mph 和航程 ${range} miles，已为您清洗并筛选出最新 OD 轨迹。`);
+            });
+
+            // 视图切换通用函数
+            const toggleViews = (prefix, type) => {
+                document.getElementById(`${prefix}-default`).style.display = 'none';
+                document.getElementById(`${prefix}-import-view`).style.display = type === 'import' ? 'flex' : 'none';
+                document.getElementById(`${prefix}-solve-view`).style.display = type === 'solve' ? 'flex' : 'none';
+            };
+
+            // 2. 潜在选址
+            simulateProcess(document.getElementById('btn-import-vertiport'), '读取文件中...', () => toggleViews('vertiport', 'import'));
+            simulateProcess(document.getElementById('btn-solve-vertiport'), '算法运算中...', () => toggleViews('vertiport', 'solve'));
+
+            // 3. 分级选址
+            simulateProcess(document.getElementById('btn-import-siting'), '读取数据中...', () => toggleViews('siting', 'import'));
+            simulateProcess(document.getElementById('btn-solve-siting'), '算法求解中...', () => toggleViews('siting', 'solve'));
+
+            // 4. 定容预测
+            const btnCapacity = document.getElementById('btn-capacity');
+            if(btnCapacity) {
+                btnCapacity.addEventListener('click', function() {
+                    const oriText = this.innerText;
+                    const statusText = document.getElementById('capacityStatusText');
+                    
+                    this.innerText = '排队论算法推演中...';
+                    this.style.opacity = '0.7';
+                    this.style.pointerEvents = 'none';
+                    statusText.innerText = "⏳ 正在拉取 OD 流数据，执行基于 M/M/c 模型的容量评估...";
+                    statusText.style.color = "var(--warning)";
+                    
+                    setTimeout(() => {
+                        this.innerText = oriText;
+                        this.style.opacity = '1';
+                        this.style.pointerEvents = 'auto';
+                        statusText.innerText = "✅ 动态推演完成：天河换乘中心面临超负荷预警，建议新增 4 个备用机位。";
+                        statusText.style.color = "var(--cyan)";
+                        
+                        if(window.capacityChartInstance) {
+                            window.capacityChartInstance.setOption({
+                                series: [
+                                    { data: [140, 110, 85, 260, 55] },
+                                    { data: [15, 12, 9, 24, 6] }
+                                ]
+                            });
+                        }
+                    }, 2000);
+                });
+            }
+
+            // 5. 航线规划
+            simulateProcess(document.getElementById('btn-import-route'), '读取数据中...', () => toggleViews('route', 'import'));
+            simulateProcess(document.getElementById('btn-solve-route'), '算法求解中...', () => toggleViews('route', 'solve'));
+        }
+
+        // ================= 5. ECharts 初始化 =================
+        function initECharts() {
+            var chartDom = document.getElementById('capacityChart');
+            window.capacityChartInstance = echarts.init(chartDom);
+            
+            var option = {
+                backgroundColor: 'transparent',
+                tooltip: { trigger: 'axis', backgroundColor: 'rgba(8, 18, 36, 0.9)', borderColor: '#00f3ff', textStyle: { color: '#fff' } },
+                legend: { data: ['高峰期需求(架次)', '建议机位(个)'], textStyle: { color: '#E0E6ED' }, top: 0 },
+                grid: { left: '3%', right: '3%', bottom: '5%', top: '15%', containLabel: true },
+                xAxis: { type: 'category', data: ['光谷枢纽', '汉口枢纽', '武昌枢纽', '天河中心', '汉阳站'], axisLine: { lineStyle: { color: 'rgba(0, 243, 255, 0.3)' } }, axisLabel: { color: '#86909C' } },
+                yAxis: [
+                    { type: 'value', name: '架次', axisLine: { lineStyle: { color: 'rgba(0, 243, 255, 0.3)' } }, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } }, axisLabel: { color: '#86909C' } },
+                    { type: 'value', name: '机位', axisLine: { lineStyle: { color: 'rgba(0, 243, 255, 0.3)' } }, splitLine: { show: false }, axisLabel: { color: '#86909C' } }
+                ],
+                series: [
+                    { name: '高峰期需求(架次)', type: 'bar', barWidth: '40%', data: [120, 90, 80, 210, 50], itemStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#0055ff' }, { offset: 1, color: 'rgba(0,85,255,0.1)' }]), borderRadius: [4, 4, 0, 0] } },
+                    { name: '建议机位(个)', type: 'line', yAxisIndex: 1, data: [12, 9, 8, 20, 5], itemStyle: { color: '#00f3ff' }, smooth: true, symbolSize: 8, areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(0, 243, 255, 0.3)' }, { offset: 1, color: 'rgba(0, 243, 255, 0)' }]) } }
+                ]
+            };
+            window.capacityChartInstance.setOption(option);
+        }
+
+        // ================= 页面启动 =================
+        window.onload = function() {
+            startDataSimulation();
+            bindButtonEvents();
+            window.addEventListener('resize', () => {
+                if(window.capacityChartInstance) window.capacityChartInstance.resize();
+            });
+        };
+    </script>
+</body>
+</html>
